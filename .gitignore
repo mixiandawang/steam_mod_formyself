@@ -21,3 +21,7 @@ portable.flag
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Tooling scratch
+.workbuddy/
+
