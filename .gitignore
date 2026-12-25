@@ -1,0 +1,23 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+dist-portable/
+src-tauri/target/
+src-tauri/gen/
+
+# Signing Keys & Secrets (NEVER commit!)
+*.key
+*.pem
+*.sig
+.env
+.env.*
+
+# Runtime Data & OS Junk
+data/
+portable.flag
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+Thumbs.db
+desktop.ini

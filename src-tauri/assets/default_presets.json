@@ -1,0 +1,36 @@
+[
+  {
+    "id": "barotrauma",
+    "appId": 602960,
+    "name": "Barotrauma",
+    "isBuiltin": true,
+    "installStrategy": "extract_folder",
+    "modSubpath": "LocalMods",
+    "namingTemplate": "{sanitized_title}_{id}",
+    "installMode": "copy",
+    "extractArchives": true,
+    "extractGma": false,
+    "generateParadoxMod": false,
+    "exeNames": ["Barotrauma.exe"],
+    "fileExtensions": [],
+    "notes": "Installs Barotrauma mod packages under LocalMods/.",
+    "updatedAt": 0
+  },
+  {
+    "id": "stellaris",
+    "appId": 281990,
+    "name": "Stellaris",
+    "isBuiltin": true,
+    "installStrategy": "paradox_mod",
+    "modSubpath": "mod",
+    "namingTemplate": "{sanitized_title}_{id}",
+    "installMode": "copy",
+    "extractArchives": true,
+    "extractGma": false,
+    "generateParadoxMod": true,
+    "exeNames": ["stellaris.exe"],
+    "fileExtensions": [".mod", ".zip"],
+    "notes": "Paradox game: map the mod folder to Documents\\Paradox Interactive\\Stellaris\\mod so the generated .mod descriptor is picked up by the launcher.",
+    "updatedAt": 0
+  }
+]

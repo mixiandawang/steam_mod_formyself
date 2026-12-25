@@ -1,0 +1,115 @@
+name: Release SWorkshop Downloader
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Optional extra release notes prepended to auto-generated changelog"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-windows:
+    name: Build & Publish Windows Release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build, sign & publish NSIS installer + latest.json
+        id: tauri_release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "SWorkshop Downloader v__VERSION__"
+          releaseBody: ${{ github.event.inputs.release_notes || 'Install via **x64-setup.exe** for automatic GitHub updates, or extract **portable-x64.zip** for portable mode.' }}
+          releaseDraft: true
+          prerelease: false
+          generateReleaseNotes: true
+          uploadUpdaterJson: true
+          uploadUpdaterSignatures: true
+          updaterJsonPreferNsis: true
+          retryAttempts: 2
+
+      - name: Normalize latest.json to public CDN URLs, upload Portable ZIP & publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VERSION: ${{ steps.tauri_release.outputs.appVersion }}
+          RELEASE_ID: ${{ steps.tauri_release.outputs.releaseId }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = $env:APP_VERSION
+          if ([string]::IsNullOrWhiteSpace($ver)) {
+            $conf = Get-Content -LiteralPath "src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
+            $ver = $conf.version
+          }
+
+          # Replace api.github.com asset URLs (rate-limited for unauthenticated public users)
+          # with direct github.com browser_download_url CDN links while release is still draft.
+          if (Test-Path -LiteralPath "latest.json") {
+            $release = gh api "repos/${{ github.repository }}/releases/$($env:RELEASE_ID)" | ConvertFrom-Json
+            $idToCdn = @{}
+            foreach ($asset in $release.assets) {
+              $escapedName = [uri]::EscapeDataString([string]$asset.name)
+              $idToCdn["$($asset.id)"] = "https://github.com/${{ github.repository }}/releases/download/v$ver/$escapedName"
+            }
+            $manifest = Get-Content -LiteralPath "latest.json" -Raw | ConvertFrom-Json
+            $changed = $false
+            foreach ($prop in $manifest.platforms.PSObject.Properties) {
+              $u = [string]$prop.Value.url
+              if ($u -match '/releases/assets/(\d+)$' -and $idToCdn.ContainsKey($Matches[1])) {
+                $prop.Value.url = $idToCdn[$Matches[1]]
+                $changed = $true
+              }
+            }
+            if ($changed) {
+              $jsonOut = $manifest | ConvertTo-Json -Depth 10
+              [System.IO.File]::WriteAllText((Resolve-Path "latest.json").Path, $jsonOut, [System.Text.UTF8Encoding]::new($false))
+              gh release upload "v$ver" latest.json --clobber
+            }
+          }
+
+          ./scripts/package-portable.ps1
+          $zipName = "SWorkshop-Downloader-v$ver-portable-x64.zip"
+          if (Test-Path -LiteralPath $zipName) {
+            Remove-Item -LiteralPath $zipName -Force
+          }
+          Compress-Archive -Path "dist-portable\*" -DestinationPath $zipName -CompressionLevel Optimal
+          gh release upload "v$ver" $zipName --clobber
+
+          # Publish atomically once latest.json + NSIS + Portable ZIP are all uploaded.
+          gh release edit "v$ver" --draft=false --latest
