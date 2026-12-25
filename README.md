@@ -4,6 +4,8 @@
 
 > 本仓库是 [ZerosSyrex/SWorkshop-Downloader](https://github.com/ZerosSyrex/SWorkshop-Downloader) 的**本地修改版**，包含若干网络层、界面与安全修复。上游版权归原作者所有。
 
+[English](README.en.md)
+
 ---
 
 ## 功能
